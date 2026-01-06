@@ -94,6 +94,7 @@ impl DasSubmitter {
                 response.epoch.into(),
                 response.quorum_id.into(),
             )
+            .legacy()
             .call()
             .await
             .map_err(|e| {

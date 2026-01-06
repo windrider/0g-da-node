@@ -89,8 +89,8 @@ impl DasWatcher {
     async fn fetch_on_chain_status(&mut self) -> Result<OnChainStatus, String> {
         use OnChainChangeMessage::*;
 
-        let sample_call = self.da_contract.sample_task();
-        let range_call = self.da_contract.sample_range();
+        let sample_call = self.da_contract.sample_task().legacy();
+        let range_call = self.da_contract.sample_range().legacy();
         let (sample_context_res, range_res) = tokio::join!(sample_call.call(), range_call.call());
 
         let sample_context: da_sample::SampleTask =

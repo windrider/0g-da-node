@@ -44,7 +44,7 @@ async fn check_da_logs(chain_state: Arc<ChainState>) -> Result<()> {
     let from = chain_state.db.read().await.get_progress().await?.unwrap();
     match chain_state
         .provider
-        .get_block(BlockNumber::Finalized)
+        .get_block(BlockNumber::Latest)  // Changed from Finalized to Latest for Conflux compatibility
         .await?
     {
         Some(b) => {

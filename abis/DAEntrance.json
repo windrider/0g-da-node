@@ -80,12 +80,6 @@
         "internalType": "uint256",
         "name": "quorumId",
         "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "blobPrice",
-        "type": "uint256"
       }
     ],
     "name": "DataUpload",

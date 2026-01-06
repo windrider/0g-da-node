@@ -87,12 +87,17 @@ impl ChainState {
         signer_bls_private_key: Fr,
         socket: String,
     ) -> Result<()> {
+        eprintln!("[CHECK_SIGNER_REG] Starting check_signer_registration");
+        eprintln!("[CHECK_SIGNER_REG] Calling is_signer...");
+        // Use .legacy() to force Type 0 transaction for Conflux compatibility
         if !self
             .da_signers
             .is_signer(self.signer_address)
+            .legacy()
             .call()
             .await?
         {
+            eprintln!("[CHECK_SIGNER_REG] Signer not registered, preparing registration...");
             let signer_pub_key_g1 =
                 (g1::G1Affine::generator() * signer_bls_private_key).into_affine();
             let signer_pub_key_g2 =
@@ -125,6 +130,10 @@ impl ChainState {
                 let tx_request = TransactionRequest::new()
                     .to(self.da_signers.address())
                     .data(input_data);
+                    
+                eprintln!("[SIGNER_HANDLER] Register signer tx_request: to={:?}, data_len={}", 
+                          tx_request.to, tx_request.data.as_ref().map(|d| d.len()).unwrap_or(0));
+                
                 match self
                     .transactor
                     .lock()
@@ -160,6 +169,7 @@ impl ChainState {
                 let quorum_cnt = (self
                     .da_signers
                     .quorum_count(U256::from(epoch))
+                    .legacy()
                     .call()
                     .await?)
                     .as_u32() as i32;
@@ -168,6 +178,7 @@ impl ChainState {
                     let quorum = self
                         .da_signers
                         .get_quorum(U256::from(epoch), U256::from(i))
+                        .legacy()
                         .call()
                         .await?;
                     let assigned_slices: Vec<u64> = quorum
@@ -202,7 +213,7 @@ pub fn start_epoch_registration(chain_state: Arc<ChainState>, signer_bls_private
 async fn check_epoch(chain_state: Arc<ChainState>, signer_bls_private_key: Fr) -> Result<()> {
     match chain_state
         .provider
-        .get_block(BlockNumber::Finalized)
+        .get_block(BlockNumber::Latest)  // Changed from Finalized to Latest for Conflux compatibility
         .await?
     {
         Some(b) => {
@@ -211,6 +222,7 @@ async fn check_epoch(chain_state: Arc<ChainState>, signer_bls_private_key: Fr) -
                     .da_signers
                     .epoch_number()
                     .block(bn)
+                    .legacy()
                     .call()
                     .await?)
                     .as_u64();
@@ -236,6 +248,7 @@ async fn check_new_registration(
     if !chain_state
         .da_signers
         .registered_epoch(chain_state.signer_address, U256::from(next_epoch))
+        .legacy()
         .call()
         .await?
     {

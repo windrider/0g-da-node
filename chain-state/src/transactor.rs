@@ -5,7 +5,7 @@ use ethers::types::H160;
 use ethers::{
     providers::Middleware,
     signers::{LocalWallet, Signer},
-    types::TransactionRequest,
+    types::{TransactionRequest, transaction::eip2718::TypedTransaction},
 };
 
 #[derive(Debug, Clone)]
@@ -56,9 +56,57 @@ impl Transactor {
         tx_no_sender: TransactionRequest,
         tx_info: TransactionInfo,
     ) -> Result<bool> {
-        let tx = tx_no_sender.clone().from(self.signer.address());
+        eprintln!("[TRANSACTOR] send() called, tx_info={:?}", tx_info);
+        let mut tx = tx_no_sender.clone().from(self.signer.address());
+        eprintln!("[TRANSACTOR] tx created: from={:?}, to={:?}", tx.from, tx.to);
+        
+        // Check balance before sending
+        let sender_address = self.signer.address();
+        match self.client.get_balance(sender_address, None).await {
+            Ok(balance) => {
+                eprintln!("[TRANSACTOR] Sender address: {:?}", sender_address);
+                eprintln!("[TRANSACTOR] Current balance: {} wei ({} CFX)", balance, balance.as_u128() as f64 / 1e18);
+            }
+            Err(e) => {
+                eprintln!("[TRANSACTOR] Failed to get balance for {:?}: {:?}", sender_address, e);
+            }
+        }
+        
+        // Force legacy transaction (Type 0) for Conflux compatibility
+        if tx.gas_price.is_none() {
+            let gas_price = self.client.get_gas_price().await
+                .map_err(|e| anyhow!("Failed to get gas price: {:?}", e))?;
+            tx.gas_price = Some(gas_price);
+            eprintln!("[TRANSACTOR] Gas price: {} wei", gas_price);
+        }
+        
+        // Estimate gas if not set
+        if tx.gas.is_none() {
+            match self.client.estimate_gas(&TypedTransaction::Legacy(tx.clone()), None).await {
+                Ok(gas) => {
+                    tx.gas = Some(gas);
+                    eprintln!("[TRANSACTOR] Estimated gas: {}", gas);
+                }
+                Err(e) => {
+                    eprintln!("[TRANSACTOR] Failed to estimate gas: {:?}", e);
+                }
+            }
+        }
+        
+        // Calculate total cost
+        if let (Some(gas), Some(gas_price)) = (tx.gas, tx.gas_price) {
+            let total_cost = gas.saturating_mul(gas_price);
+            eprintln!("[TRANSACTOR] Total transaction cost: {} wei ({} CFX)", total_cost, total_cost.as_u128() as f64 / 1e18);
+        }
+        
+        // Convert to TypedTransaction::Legacy to force Type 0 transaction
+        let typed_tx = TypedTransaction::Legacy(tx);
+        
+        eprintln!("[TRANSACTOR] Sending Type 0 transaction: from={:?}, to={:?}", 
+                  typed_tx.from(), typed_tx.to());
+        
         loop {
-            match self.client.send_transaction(tx.clone(), None).await {
+            match self.client.send_transaction(typed_tx.clone(), None).await {
                 Ok(pending_tx) => {
                     let hash = pending_tx.tx_hash();
                     info!(

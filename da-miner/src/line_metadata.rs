@@ -55,8 +55,12 @@ impl LineMetadata {
                 break;
             };
 
-            if self.data.contains_key(&next_epoch) {
-                continue;
+            // Allow re-fetching epochs that were previously fetched but had no data
+            if let Some(epoch_info) = self.data.get(&next_epoch) {
+                if !epoch_info.is_empty() {
+                    continue; // Skip only if we have actual data
+                }
+                // If epoch_info is empty, we'll re-fetch it in case data was added later
             }
 
             debug!(load_epoch = next_epoch, "Load metadata for epoch");

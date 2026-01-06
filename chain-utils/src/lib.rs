@@ -14,7 +14,7 @@ use ethers::{
 pub type DefaultMiddleware = Arc<DefaultMiddlewareInner>;
 pub type DefaultMiddlewareInner = SignerMiddleware<Provider<RetryClient<Http>>, LocalWallet>;
 
-pub const DA_SIGNER_ADDRESS: &str = "0x0000000000000000000000000000000000001000";
+pub const DA_SIGNER_ADDRESS: &str = "0x0888000000000000000000000000000000000003";
 
 pub async fn make_provider(eth_rpc_url: &str, eth_private_key: &H256) -> Result<DefaultMiddleware> {
     let eth_rpc = Http::from_str(eth_rpc_url)?;

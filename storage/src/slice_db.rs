@@ -7,6 +7,7 @@ use anyhow::{bail, Result};
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use async_trait::async_trait;
 use kvdb::KeyValueDB;
+use tracing::{info, warn};
 use zg_encoder::{EncodedSlice, LightEncodedSlice};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -164,6 +165,11 @@ impl SliceDB for Storage {
         storage_root: [u8; 32],
         slices: Vec<EncodedSlice>,
     ) -> Result<()> {
+        if slices.is_empty() {
+            warn!(epoch, quorum_id, storage_root = ?storage_root, "put_slice called with empty slices!");
+            return Ok(());
+        }
+        
         let mut tx = self.db.transaction();
 
         let blob_key: Vec<u8> = once(BLOB_PREFIX)
@@ -174,6 +180,7 @@ impl SliceDB for Storage {
 
         // TODO: should we consider the update logic here?
         let indicies: Vec<u16> = slices.iter().map(|slice| slice.index as u16).collect();
+        info!(epoch, quorum_id, storage_root = ?storage_root, indicies = ?indicies, num_slices = slices.len(), "Putting slice to db");
         tx.put(COL_SLICE, &blob_key, &bcs::to_bytes(&indicies).unwrap());
 
         for slice in slices.into_iter() {
@@ -208,6 +215,7 @@ impl SliceDB for Storage {
         for item in KeyValueDB::iter_with_prefix(&*self.db, COL_SLICE, &prefix) {
             let (key, value) = item?;
             if key.len() != 1 + 8 + 8 + 32 {
+                warn!(epoch, key_len = key.len(), "Incorrect key format");
                 bail!("Incorrect key format");
             }
             let mut key_slice = &key.as_ref()[9..];
@@ -225,6 +233,7 @@ impl SliceDB for Storage {
             };
 
             let indicies: Vec<u16> = bcs::from_bytes(&value)?;
+            info!(epoch, quorum_id, storage_root = ?storage_root, indicies = ?indicies, "Found blob in epoch");
             answer.insert(BlobInfo {
                 quorum_id,
                 storage_root,
@@ -232,6 +241,7 @@ impl SliceDB for Storage {
             });
         }
 
+        info!(epoch, found_blobs = answer.len(), "get_epoch_info result");
         Ok(answer)
     }
 }
