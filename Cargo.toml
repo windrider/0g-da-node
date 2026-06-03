@@ -26,7 +26,7 @@ da-miner = { path = "./da-miner" }
 
 zg-encoder = { git = "https://github.com/0glabs/0g-da-encoder.git", rev = "6d5bac1", features = ["parallel"]}
 # zg-encoder = { path = "../0g-da-encoder/crates/encoder", features = ["parallel"]}
-task_executor = { git = "https://github.com/0glabs/0g-storage-node.git", rev = "ef82f643932ad0a2ec28acce47913df187afb77d" }
+task_executor = { git = "https://github.com/0glabs/0g-storage-node.git", rev = "c18124b40a9da5da8d327686c0806f943bf2ec4d" }
 
 
 [profile.release]

@@ -5,7 +5,10 @@ use std::{
 
 use ethers::types::U256;
 use std::time::Instant;
-use storage::slice_db::{BlobInfo, SliceDB, SliceIndex};
+use storage::{
+    blob_status_db::{BlobStatus, BlobStatusDB},
+    slice_db::{BlobInfo, SliceDB, SliceIndex},
+};
 
 use crate::{line_candidate::LineCandidate, mine::calculate_line_quality, watcher::SampleTask};
 
@@ -29,8 +32,10 @@ impl LineMetadata {
         data.split_off(&(end_epoch + 1));
         self.data = data;
 
+        // Keep empty epochs in fetch queue as well, otherwise an epoch fetched too early
+        // (before blobs arrive) will never be refreshed.
         self.epoch_to_fetch = (start_epoch..=end_epoch)
-            .filter(|x| !self.data.contains_key(x))
+            .filter(|x| self.data.get(x).map_or(true, |epoch_info| epoch_info.is_empty()))
             .collect();
 
         info!(
@@ -43,14 +48,22 @@ impl LineMetadata {
 
     pub async fn fetch_epoch(
         &mut self,
-        db: &impl SliceDB,
+        db: &(impl SliceDB + BlobStatusDB),
         duration: Duration,
     ) -> Result<(), String> {
         let deadline = Instant::now() + duration;
+        let mut empty_epoch_refetched = false;
 
         while Instant::now() < deadline {
             let next_epoch = if let Some(x) = self.epoch_to_fetch.pop_first() {
                 x
+            } else if !empty_epoch_refetched {
+                if let Some((&epoch, _)) = self.data.iter().find(|(_, info)| info.is_empty()) {
+                    empty_epoch_refetched = true;
+                    epoch
+                } else {
+                    break;
+                }
             } else {
                 break;
             };
@@ -70,7 +83,26 @@ impl LineMetadata {
                 .await
                 .map_err(|e| format!("Fail to fetch epoch {}: {:?}", next_epoch, e))?;
 
-            self.data.insert(next_epoch, epoch_info);
+            // Only keep blobs whose commitment is already verified on chain.
+            // This prevents stage1/stage2 from generating candidates that will be
+            // deterministically rejected later by commitmentExists().
+            let mut verified_epoch_info = BTreeSet::new();
+            for blob in epoch_info.into_iter() {
+                let status = db
+                    .get_blob_status(next_epoch, blob.quorum_id, blob.storage_root)
+                    .await
+                    .map_err(|e| {
+                        format!(
+                            "Fail to fetch blob status for epoch {} quorum {} root {:X?}: {:?}",
+                            next_epoch, blob.quorum_id, blob.storage_root, e
+                        )
+                    })?;
+                if matches!(status, Some(BlobStatus::VERIFIED)) {
+                    verified_epoch_info.insert(blob);
+                }
+            }
+
+            self.data.insert(next_epoch, verified_epoch_info);
         }
         Ok(())
     }
