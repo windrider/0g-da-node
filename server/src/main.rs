@@ -53,6 +53,7 @@ async fn setup_chain_state(ctx: &Context) -> Result<Arc<ChainState>> {
         ChainState::new(
             &ctx.config.eth_rpc_url,
             ctx.config.da_entrance_address,
+            ctx.config.da_signers_address,
             ctx.transactor.clone(),
             ctx.db.clone(),
         )

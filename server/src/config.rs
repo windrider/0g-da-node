@@ -81,6 +81,7 @@ pub struct Config {
     pub eth_rpc_url: String,
     pub start_block_number: u64,
     pub da_entrance_address: H160,
+    pub da_signers_address: H160,
     pub signer_bls_private_key: Fr,
     pub signer_eth_private_key: H256,
     pub miner_eth_private_key: H256,
@@ -116,6 +117,7 @@ impl Config {
             eth_rpc_url: c.get_string("eth_rpc_endpoint")?,
             start_block_number: c.get_u64("start_block_number")?,
             da_entrance_address: c.get_address("da_entrance_address")?,
+            da_signers_address: c.get_address("da_signers_address")?,
             signer_bls_private_key: c.get_bls_key("signer_bls_private_key")?,
             signer_eth_private_key: c.get_bytes32("signer_eth_private_key")?,
             miner_eth_private_key: if enable_das {

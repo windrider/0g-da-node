@@ -9,7 +9,6 @@ use std::{str::FromStr, sync::Arc, time::Duration};
 
 use anyhow::Result;
 
-use chain_utils::DA_SIGNER_ADDRESS;
 use contract_interface::{DAEntrance, DASigners};
 use ethers::{
     providers::{Http, HttpRateLimitRetryPolicy, Provider, RetryClient, RetryClientBuilder},
@@ -32,6 +31,7 @@ impl ChainState {
     pub async fn new(
         eth_rpc_url: &str,
         da_entrance_address: H160,
+        da_signers_address: H160,
         transactor: Arc<Mutex<Transactor>>,
         db: Arc<RwLock<Storage>>,
     ) -> Result<Self> {
@@ -46,10 +46,7 @@ impl ChainState {
                 ),
         ));
         let da_entrance = Arc::new(DAEntrance::new(da_entrance_address, provider.clone()));
-        let da_signers = Arc::new(DASigners::new(
-            H160::from_str(DA_SIGNER_ADDRESS).unwrap(),
-            provider.clone(),
-        ));
+        let da_signers = Arc::new(DASigners::new(da_signers_address, provider.clone()));
         let signer_address = transactor.lock().await.signer_address();
         Ok(Self {
             provider,

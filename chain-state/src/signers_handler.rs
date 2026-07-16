@@ -40,30 +40,31 @@ pub fn serialize_g1_point(point: G1Affine) -> G1Point {
     G1Point { x, y }
 }
 
-pub fn serialize_g2_point(point: G2Affine) -> G2Point {
-    let mut value: Vec<u8> = Vec::new();
-    point
-        .x()
-        .unwrap()
-        .serialize_uncompressed(&mut value)
-        .unwrap();
-    let x = [
-        U256::from_little_endian(&value[0..32]),
-        U256::from_little_endian(&value[32..64]),
-    ];
+pub     fn serialize_g2_point(point: G2Affine) -> G2Point {
+        let mut value: Vec<u8> = Vec::new();
+        point
+            .x()
+            .unwrap()
+            .serialize_uncompressed(&mut value)
+            .unwrap();
+        // BN254.sol G2Point uses X[1]*i + X[0]; precompile expects imag in slot 0.
+        let x = [
+            U256::from_little_endian(&value[32..64]),
+            U256::from_little_endian(&value[0..32]),
+        ];
 
-    value = Vec::new();
-    point
-        .y()
-        .unwrap()
-        .serialize_uncompressed(&mut value)
-        .unwrap();
-    let y = [
-        U256::from_little_endian(&value[0..32]),
-        U256::from_little_endian(&value[32..64]),
-    ];
-    G2Point { x, y }
-}
+        value = Vec::new();
+        point
+            .y()
+            .unwrap()
+            .serialize_uncompressed(&mut value)
+            .unwrap();
+        let y = [
+            U256::from_little_endian(&value[32..64]),
+            U256::from_little_endian(&value[0..32]),
+        ];
+        G2Point { x, y }
+    }
 
 fn signer_registration_hash(signer_address: H160, chain_id: u64) -> G1Affine {
     let mut message = vec![];
@@ -161,38 +162,43 @@ impl ChainState {
     }
 
     pub async fn fetch_quorum_if_missing(&self, epoch: u64) -> Result<u64> {
-        let maybe_quorum_num = self.db.read().await.get_quorum_num(epoch).await?;
-        match maybe_quorum_num {
-            Some(cnt) => Ok(cnt),
-            None => {
-                info!("updating quorums of epoch: {:?}", epoch);
-                let quorum_cnt = (self
-                    .da_signers
-                    .quorum_count(U256::from(epoch))
-                    .legacy()
-                    .call()
-                    .await?)
-                    .as_u32() as i32;
-                let mut assigned = vec![];
-                for i in 0..quorum_cnt {
-                    let quorum = self
-                        .da_signers
-                        .get_quorum(U256::from(epoch), U256::from(i))
-                        .legacy()
-                        .call()
-                        .await?;
-                    let assigned_slices: Vec<u64> = quorum
-                        .into_iter()
-                        .enumerate()
-                        .filter(|&(_, signer)| signer == self.signer_address)
-                        .map(|(idx, _)| idx as u64)
-                        .collect();
-                    assigned.push(AssignedSlices(assigned_slices));
-                }
-                self.db.write().await.put_quorums(epoch, assigned).await?;
-                Ok(quorum_cnt as u64)
+        if let Some(cnt) = self.db.read().await.get_quorum_num(epoch).await? {
+            if cnt > 0 {
+                return Ok(cnt);
             }
         }
+
+        let quorum_cnt = (self
+            .da_signers
+            .quorum_count(U256::from(epoch))
+            .legacy()
+            .call()
+            .await?)
+            .as_u32() as i32;
+
+        if quorum_cnt <= 0 {
+            return Ok(0);
+        }
+
+        info!("updating quorums of epoch: {:?}", epoch);
+        let mut assigned = vec![];
+        for i in 0..quorum_cnt {
+            let quorum = self
+                .da_signers
+                .get_quorum(U256::from(epoch), U256::from(i))
+                .legacy()
+                .call()
+                .await?;
+            let assigned_slices: Vec<u64> = quorum
+                .into_iter()
+                .enumerate()
+                .filter(|&(_, signer)| signer == self.signer_address)
+                .map(|(idx, _)| idx as u64)
+                .collect();
+            assigned.push(AssignedSlices(assigned_slices));
+        }
+        self.db.write().await.put_quorums(epoch, assigned).await?;
+        Ok(quorum_cnt as u64)
     }
 }
 

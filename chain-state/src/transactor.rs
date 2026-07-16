@@ -5,7 +5,7 @@ use ethers::types::H160;
 use ethers::{
     providers::Middleware,
     signers::{LocalWallet, Signer},
-    types::{TransactionRequest, transaction::eip2718::TypedTransaction},
+    types::{TransactionRequest, transaction::eip2718::TypedTransaction, U256},
 };
 
 #[derive(Debug, Clone)]
@@ -89,8 +89,13 @@ impl Transactor {
                 }
                 Err(e) => {
                     eprintln!("[TRANSACTOR] Failed to estimate gas: {:?}", e);
+                    tx.gas = Some(U256::from(65_000_000u64));
+                    eprintln!("[TRANSACTOR] Using fallback gas: {}", tx.gas.unwrap());
                 }
             }
+        }
+        if tx.gas.is_none() {
+            tx.gas = Some(U256::from(21_000u64));
         }
         
         // Calculate total cost

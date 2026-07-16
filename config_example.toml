@@ -16,6 +16,7 @@ socket_address = "<public_ip/dns>:34000"
 
 # data availability contract to interact with
 da_entrance_address = ""
+da_signers_address = ""
 # deployed block number of da entrance contract
 start_block_number = 0
 
